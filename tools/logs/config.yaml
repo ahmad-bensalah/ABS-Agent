@@ -1,0 +1,19 @@
+tools:
+  log_signatures:
+    signature: "log_signatures <source> [<namespace>] [<previous>]"
+    docstring: "Group the logs of a pod, deployment/<name> or a log file into normalised signatures, ranked by severity and count. Use it first on noisy logs to find the dominant error."
+    arguments:
+      - name: source
+        type: string
+        description: "Pod name, deployment/<name>, or a path to a log file in the sandbox."
+        required: true
+      - name: namespace
+        type: string
+        description: "Namespace."
+        required: false
+        argument_format: "--namespace {{value}}"
+      - name: previous
+        type: string
+        description: "true to analyse the previous (crashed) container instance."
+        required: false
+        argument_format: "--previous {{value}}"

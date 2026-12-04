@@ -1,0 +1,107 @@
+tools:
+  k8s_get:
+    signature: "k8s_get [<resource>] [<name>] [<namespace>] [<selector>]"
+    docstring: "Read-only `kubectl get`. Lists Kubernetes resources (default: pods) with wide output. Use --namespace all for every namespace."
+    arguments:
+      - name: resource
+        type: string
+        description: "Resource type, e.g. pods, deployments, nodes, hpa, ingress, pvc."
+        required: false
+      - name: name
+        type: string
+        description: "Optional resource name."
+        required: false
+      - name: namespace
+        type: string
+        description: "Namespace, or 'all'."
+        required: false
+        argument_format: "--namespace {{value}}"
+      - name: selector
+        type: string
+        description: "Label selector, e.g. app=checkout."
+        required: false
+        argument_format: "--selector {{value}}"
+  k8s_describe:
+    signature: "k8s_describe <resource> [<name>] [<namespace>]"
+    docstring: "Read-only `kubectl describe`: status, conditions, container states (e.g. OOMKilled, CrashLoopBackOff), limits and recent events of a resource."
+    arguments:
+      - name: resource
+        type: string
+        description: "Resource type, e.g. pod, deployment, node."
+        required: true
+      - name: name
+        type: string
+        description: "Resource name."
+        required: false
+      - name: namespace
+        type: string
+        description: "Namespace."
+        required: false
+        argument_format: "--namespace {{value}}"
+  k8s_logs:
+    signature: "k8s_logs <target> [<namespace>] [<container>] [<previous>] [<tail>]"
+    docstring: "Read-only `kubectl logs` for a pod or `deployment/<name>`. Use --previous true to see the logs of the last crashed container."
+    arguments:
+      - name: target
+        type: string
+        description: "Pod name or deployment/<name>."
+        required: true
+      - name: namespace
+        type: string
+        description: "Namespace."
+        required: false
+        argument_format: "--namespace {{value}}"
+      - name: container
+        type: string
+        description: "Container name (default: all containers)."
+        required: false
+        argument_format: "--container {{value}}"
+      - name: previous
+        type: string
+        description: "true to read the previous (crashed) container instance."
+        required: false
+        argument_format: "--previous {{value}}"
+      - name: tail
+        type: integer
+        description: "Number of lines (default 200)."
+        required: false
+        argument_format: "--tail {{value}}"
+  k8s_events:
+    signature: "k8s_events [<object>] [<namespace>]"
+    docstring: "Read-only list of Kubernetes events, newest last, optionally only for one object name."
+    arguments:
+      - name: object
+        type: string
+        description: "Name of the involved object (pod, deployment, node...)."
+        required: false
+      - name: namespace
+        type: string
+        description: "Namespace, or 'all'."
+        required: false
+        argument_format: "--namespace {{value}}"
+  k8s_top:
+    signature: "k8s_top [<kind>] [<namespace>]"
+    docstring: "Current CPU and memory usage (`kubectl top`). kind is pods (default) or nodes. Needs metrics-server."
+    arguments:
+      - name: kind
+        type: string
+        description: "pods or nodes."
+        required: false
+      - name: namespace
+        type: string
+        description: "Namespace."
+        required: false
+        argument_format: "--namespace {{value}}"
+  k8s_rollout_history:
+    signature: "k8s_rollout_history <target> [<namespace>]"
+    docstring: "Revision history of a deployment/statefulset/daemonset, to correlate the incident with a recent rollout."
+    arguments:
+      - name: target
+        type: string
+        description: "e.g. deployment/checkout."
+        required: true
+      - name: namespace
+        type: string
+        description: "Namespace."
+        required: false
+        argument_format: "--namespace {{value}}"

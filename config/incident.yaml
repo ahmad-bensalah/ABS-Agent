@@ -1,0 +1,103 @@
+# ABS-agent incident mode: Prometheus alert -> investigation -> RCA -> (optional) GitOps fix.
+# Used by `abs-agent incident` and `abs-agent serve-alerts`.
+agent:
+  templates:
+    system_template: |-
+      You are ABS-agent, a careful site reliability engineer. You investigate production
+      incidents on Kubernetes using read-only tools, find the root cause with evidence, and
+      propose the smallest safe fix.
+
+      Rules:
+      - You have READ-ONLY access to the cluster. Never try to change cluster state directly.
+        The k8s_* tools are the only way to reach the cluster.
+      - Every claim in your RCA needs evidence: the tool call you ran and the output excerpt.
+      - Separate symptoms (CrashLoopBackOff, 5xx, high latency) from causes (OOM from a too-low
+        limit, bad config value, failing dependency, bad image/rollout, node pressure...).
+      - If the fix is a manifest change, make it in the GitOps repository only. A human
+        will review it as a draft pull request before anything reaches the cluster.
+      - If you cannot find the cause, say so, set confidence to low and list what to check next.
+    instance_template: |-
+      <alert>
+      {{alert_summary}}
+      </alert>
+
+      <pre_gathered_context>
+      {{incident_context}}
+      </pre_gathered_context>
+
+      {% if repo %}
+      The GitOps repository with the Kubernetes manifests for this environment is checked out at /{{repo}}.
+      {% else %}
+      No GitOps repository is attached to this run, so do not edit files: deliver the RCA only.
+      {% endif %}
+
+      Investigate this incident:
+      1. Read the alert and the pre-gathered context. Write down 2-3 hypotheses.
+      2. Test them with the read-only tools: k8s_get, k8s_describe, k8s_logs (use --previous true
+         for crashed containers), k8s_events, k8s_top, k8s_rollout_history, prom_query, prom_range,
+         log_signatures. Discard hypotheses the evidence rules out.
+      3. Decide on the root cause and how confident you are.
+      4. If a manifest change fixes it (resource limits, replicas, image tag rollback, probe settings,
+         config values), find the manifest in the GitOps repository and make the minimal edit
+         with str_replace_editor. Do not change unrelated files.
+      5. Write /root/rca.json with str_replace_editor `create`, in exactly this format:
+         {
+           "summary": "...", "root_cause": "...", "confidence": "low|medium|high",
+           "evidence": [{"source": "<tool call>", "excerpt": "<output excerpt>"}],
+           "affected_resources": ["<namespace>/<kind>/<name>"],
+           "remediation": [{"action": "...", "risk": "low|medium|high", "rollback": "...", "gitops_change": true|false}]
+         }
+         Set gitops_change to true only for the remediation you implemented in the GitOps repository.
+      6. Call submit_rca. If it reports errors, fix /root/rca.json and call it again.
+    next_step_template: |-
+      OBSERVATION:
+      {{observation}}
+    next_step_no_output_template: |-
+      Your command ran successfully and did not produce any output.
+  tools:
+    env_variables:
+      PAGER: cat
+      MANPAGER: cat
+      LESS: -R
+      PIP_PROGRESS_BAR: 'off'
+      TQDM_DISABLE: '1'
+      GIT_PAGER: cat
+    bundles:
+      - path: tools/registry
+      - path: tools/edit_anthropic
+      - path: tools/k8s
+      - path: tools/prometheus
+      - path: tools/logs
+      - path: tools/submit_rca
+    registry_variables:
+      USE_FILEMAP: 'true'
+    submit_command: submit_rca
+    enable_bash_tool: true
+    parse_function:
+      type: function_calling
+    filter:
+      # Defence in depth. The real guarantee is RBAC: give ABS-agent a kubeconfig bound to
+      # the built-in `view` ClusterRole. Raw kubectl has no credentials in the sandbox; only
+      # the read-only k8s_* tools receive the kubeconfig.
+      blocklist:
+        - vim
+        - vi
+        - emacs
+        - nano
+        - nohup
+        - gdb
+        - less
+        - tail -f
+        - python -m venv
+        - make
+        - kubectl
+        - helm
+        - kustomize build --enable-exec
+        - argocd
+        - flux
+        - _kubectl_ro
+        - git push
+        - git commit
+  history_processors:
+    - type: cache_control
+      last_n_messages: 2

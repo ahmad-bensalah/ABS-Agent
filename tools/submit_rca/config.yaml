@@ -1,0 +1,5 @@
+tools:
+  submit_rca:
+    signature: "submit_rca"
+    docstring: "Validate the root-cause analysis in /root/rca.json, capture any manifest changes in the GitOps repo as the proposed fix, and finish the investigation. Call it only after writing /root/rca.json."
+    arguments: []

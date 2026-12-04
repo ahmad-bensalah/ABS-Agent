@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Dispatcher for the k8s_* tools. Builds a kubectl command and runs it through _kubectl_ro."""
+import argparse
+import os
+import subprocess
+import sys
+
+MAX_CHARS = 12000
+
+
+def run(args):
+    proc = subprocess.run(["_kubectl_ro", *args], capture_output=True, text=True)
+    out = proc.stdout + (("\n" + proc.stderr) if proc.stderr else "")
+    if len(out) > MAX_CHARS:
+        out = out[:MAX_CHARS] + f"\n... (output truncated at {MAX_CHARS} chars; narrow the query)"
+    print(out.strip() or "(no output)")
+    sys.exit(proc.returncode)
+
+
+def ns_args(ns):
+    if ns in ("all", "-A", "--all-namespaces"):
+        return ["-A"]
+    return ["-n", ns] if ns else []
+
+
+def main():
+    tool = sys.argv[1] if len(sys.argv) > 1 else ""
+    p = argparse.ArgumentParser(prog=tool)
+    p.add_argument("positional", nargs="*")
+    p.add_argument("--namespace", default=os.environ.get("ABS_AGENT_DEFAULT_NAMESPACE", ""))
+    p.add_argument("--selector", default="")
+    p.add_argument("--container", default="")
+    p.add_argument("--previous", default="false")
+    p.add_argument("--tail", default="200")
+    p.add_argument("--since", default="")
+    p.add_argument("--output", default="wide")
+    a = p.parse_intermixed_args(sys.argv[2:])
+    pos = a.positional
+    ns = ns_args(a.namespace)
+
+    if tool == "k8s_get":
+        cmd = ["get", pos[0] if pos else "pods", *pos[1:2], *ns, "-o", a.output]
+        if a.selector:
+            cmd += ["-l", a.selector]
+    elif tool == "k8s_describe":
+        if not pos:
+            sys.exit("usage: k8s_describe <resource> [<name>] [--namespace NS]")
+        cmd = ["describe", *pos[:2], *ns]
+    elif tool == "k8s_logs":
+        if not pos:
+            sys.exit("usage: k8s_logs <pod|deployment/name> [--namespace NS] [--container C] [--previous true]")
+        cmd = ["logs", pos[0], *ns, f"--tail={a.tail}"]
+        cmd += ["-c", a.container] if a.container else ["--all-containers"]
+        if a.previous.lower() in ("1", "true", "yes"):
+            cmd.append("--previous")
+        if a.since:
+            cmd.append(f"--since={a.since}")
+    elif tool == "k8s_events":
+        cmd = ["get", "events", *ns, "--sort-by=.lastTimestamp"]
+        if pos:
+            cmd += ["--field-selector", f"involvedObject.name={pos[0]}"]
+    elif tool == "k8s_top":
+        cmd = ["top", pos[0] if pos else "pods", *ns]
+        if (pos[0] if pos else "pods") == "pods":
+            cmd.append("--containers")
+    elif tool == "k8s_rollout_history":
+        if not pos:
+            sys.exit("usage: k8s_rollout_history <deployment/name> [--namespace NS]")
+        cmd = ["rollout", "history", pos[0], *ns]
+    else:
+        sys.exit(f"unknown tool {tool}")
+    run(cmd)
+
+
+if __name__ == "__main__":
+    main()

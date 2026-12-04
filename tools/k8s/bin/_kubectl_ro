@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Read-only kubectl wrapper used by every k8s_* tool.
+# Defence in depth only: the real guarantee must come from RBAC (give ABS-agent a
+# kubeconfig bound to the built-in `view` ClusterRole, which cannot read Secrets).
+set -euo pipefail
+
+verb="${1:-}"
+case "$verb" in
+  get|describe|logs|top|explain|api-resources|api-versions|version|events) ;;
+  rollout)
+    sub="${2:-}"
+    if [[ "$sub" != "history" && "$sub" != "status" ]]; then
+      echo "Blocked: only 'kubectl rollout history|status' is allowed (read-only mode)." >&2; exit 3
+    fi ;;
+  auth)
+    if [[ "${2:-}" != "can-i" ]]; then echo "Blocked: only 'kubectl auth can-i' is allowed." >&2; exit 3; fi ;;
+  *)
+    echo "Blocked: 'kubectl $verb' is not allowed. ABS-agent is read-only on the cluster." >&2
+    echo "Propose changes as manifest edits in the GitOps repo instead." >&2
+    exit 3 ;;
+esac
+
+for arg in "$@"; do
+  case "$arg" in
+    secret|secrets|secret/*|secrets/*|*,secret*|--raw*|--token*|--as|--as=*|--as-group*)
+      echo "Blocked argument '$arg' (secrets and impersonation are off limits)." >&2; exit 3 ;;
+  esac
+done
+
+if [[ -z "${ABS_AGENT_KUBECONFIG_PATH:-}" && -z "${KUBERNETES_SERVICE_HOST:-}" ]]; then
+  echo "No cluster access configured: run abs-agent with --context.kubeconfig <read-only kubeconfig>." >&2
+  exit 4
+fi
+
+args=()
+if [[ -n "${ABS_AGENT_KUBECONFIG_PATH:-}" ]]; then args+=(--kubeconfig "$ABS_AGENT_KUBECONFIG_PATH"); fi
+if [[ -n "${ABS_AGENT_KUBE_CONTEXT:-}" ]]; then args+=(--context "$ABS_AGENT_KUBE_CONTEXT"); fi
+exec kubectl "${args[@]}" "$@" --request-timeout=20s

@@ -1,0 +1,21 @@
+tools:
+  prom_query:
+    signature: "prom_query <query>"
+    docstring: "Run an instant PromQL query against Prometheus and print each series with its current value."
+    arguments:
+      - name: query
+        type: string
+        description: "PromQL expression, e.g. sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"shop\"}[5m]))"
+        required: true
+  prom_range:
+    signature: "prom_range <query> [<minutes>]"
+    docstring: "Run a PromQL range query over the last N minutes (default 60) and print min/max/last plus sampled values per series. Use it to see when a metric changed."
+    arguments:
+      - name: query
+        type: string
+        description: "PromQL expression."
+        required: true
+      - name: minutes
+        type: integer
+        description: "Look-back window in minutes."
+        required: false

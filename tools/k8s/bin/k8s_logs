@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+exec python3 "$(dirname "$(readlink -f "$0")")/_k8s_tool" k8s_logs "$@"

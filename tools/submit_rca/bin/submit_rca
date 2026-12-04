@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""submit_rca: validate /root/rca.json, capture the GitOps diff and end the run."""
+import json
+import os
+import subprocess
+import sys
+
+RCA = os.environ.get("ABS_AGENT_RCA_PATH", "/root/rca.json")
+PATCH = os.environ.get("ABS_AGENT_PATCH_PATH", "/root/model.patch")
+LEVELS = ("low", "medium", "high")
+EXAMPLE = """{
+  "summary": "one sentence: what happened and its impact",
+  "root_cause": "the underlying cause, not the symptom",
+  "confidence": "low|medium|high",
+  "evidence": [{"source": "k8s_describe pod checkout-7d9 --namespace shop", "excerpt": "Last State: Terminated  Reason: OOMKilled"}],
+  "affected_resources": ["shop/deployment/checkout"],
+  "remediation": [{"action": "raise memory limit 256Mi -> 512Mi", "risk": "low", "rollback": "revert this commit", "gitops_change": true}]
+}"""
+
+
+def errors_in(d):
+    errs = []
+    if not isinstance(d, dict):
+        return ["top level must be a JSON object"]
+    allowed = {"summary", "root_cause", "confidence", "evidence", "affected_resources", "remediation"}
+    errs += [f"unknown field '{k}'" for k in d if k not in allowed]
+    for k in ("summary", "root_cause"):
+        if not isinstance(d.get(k), str) or not d.get(k).strip():
+            errs.append(f"'{k}' must be a non-empty string")
+    if d.get("confidence") not in LEVELS:
+        errs.append("'confidence' must be one of low, medium, high")
+    ev = d.get("evidence")
+    if not isinstance(ev, list) or not ev:
+        errs.append("'evidence' must be a non-empty list")
+    else:
+        for i, e in enumerate(ev):
+            if not isinstance(e, dict) or set(e) != {"source", "excerpt"} or not all(isinstance(v, str) for v in e.values()):
+                errs.append(f"evidence[{i}] must be {{\"source\": str, \"excerpt\": str}}")
+    if not isinstance(d.get("affected_resources", []), list):
+        errs.append("'affected_resources' must be a list of strings")
+    for i, r in enumerate(d.get("remediation", []) or []):
+        if not isinstance(r, dict) or not isinstance(r.get("action"), str):
+            errs.append(f"remediation[{i}] needs an 'action' string"); continue
+        extra = set(r) - {"action", "risk", "rollback", "gitops_change"}
+        if extra:
+            errs.append(f"remediation[{i}] has unknown fields {sorted(extra)}")
+        if "risk" in r and r["risk"] not in LEVELS:
+            errs.append(f"remediation[{i}].risk must be low, medium or high")
+        if "gitops_change" in r and not isinstance(r["gitops_change"], bool):
+            errs.append(f"remediation[{i}].gitops_change must be true or false")
+    return errs
+
+
+def main():
+    try:
+        with open(RCA) as f:
+            data = json.load(f)
+    except FileNotFoundError:
+        sys.exit(f"{RCA} not found. Write your RCA there first, in this format:\n{EXAMPLE}")
+    except json.JSONDecodeError as e:
+        sys.exit(f"{RCA} is not valid JSON: {e}")
+    errs = errors_in(data)
+    if errs:
+        sys.exit("RCA is invalid, fix it and call submit_rca again:\n- " + "\n- ".join(errs) + f"\n\nExpected format:\n{EXAMPLE}")
+
+    root = os.environ.get("ROOT", "")
+    patch = ""
+    if root and os.path.isdir(os.path.join(root, ".git")):
+        subprocess.run(["git", "add", "-A"], cwd=root, check=False)
+        patch = subprocess.run(["git", "diff", "--cached"], cwd=root, capture_output=True, text=True).stdout
+    claims_change = any(r.get("gitops_change") for r in data.get("remediation", []) or [])
+    if claims_change and not patch.strip():
+        sys.exit("A remediation has gitops_change=true but the GitOps repo has no changes. Edit the manifests or set it to false.")
+    if patch.strip() and not claims_change:
+        sys.exit("The GitOps repo has changes but no remediation has gitops_change=true. Mark the matching remediation or revert the changes.")
+    with open(PATCH, "w") as f:
+        f.write(patch)
+    print("<<ABS_AGENT_SUBMISSION>>")
+
+
+if __name__ == "__main__":
+    main()
