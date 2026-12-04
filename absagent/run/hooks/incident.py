@@ -71,7 +71,10 @@ class GitOpsPRHook(RunHook):
 
     def _target_repo(self) -> tuple[str, str] | None:
         if self._config.github_repo:
-            return _parse_gh_repo_url(self._config.github_repo)
+            repo = self._config.github_repo.strip()
+            if "github.com" not in repo:  # accept plain "owner/name"
+                repo = f"https://github.com/{repo}"
+            return _parse_gh_repo_url(repo)
         repo = self._env.repo
         if isinstance(repo, GithubRepoConfig):
             return _parse_gh_repo_url(repo.github_url)

@@ -133,3 +133,12 @@ def test_webhook_queues_dedupes_and_authenticates(client, alert_payload):
     assert c.post("/alerts", data="nope", headers=headers).status_code == 400
     dispatcher._pool.shutdown(wait=True)
     assert len(dispatcher.ran) == 1
+
+
+@pytest.mark.parametrize(
+    "value", ["acme/gitops-demo", "https://github.com/acme/gitops-demo", "github.com/acme/gitops-demo.git"]
+)
+def test_hook_accepts_owner_name_or_url(value):
+    hook = GitOpsPRHook(GitOpsPRConfig(enabled=True, github_repo=value), RcaSaveHook())
+    hook._env = MagicMock()
+    assert hook._target_repo() == ("acme", "gitops-demo")

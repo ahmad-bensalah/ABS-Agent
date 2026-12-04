@@ -1,0 +1,12 @@
+# Loaded on top of config/incident.yaml by examples/demo/run_demo.sh.
+# Adds the mock cluster bundle (first, so its kubectl is used inside the sandbox).
+agent:
+  tools:
+    bundles:
+      - path: examples/demo/mock_cluster
+      - path: tools/registry
+      - path: tools/edit_anthropic
+      - path: tools/k8s
+      - path: tools/prometheus
+      - path: tools/logs
+      - path: tools/submit_rca

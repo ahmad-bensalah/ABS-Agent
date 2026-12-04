@@ -17,6 +17,10 @@ from typing import Literal
 
 from ghapi.all import GhApi
 from pydantic import BaseModel, Field
+from rich.console import Console
+from rich.markdown import Markdown
+from rich.panel import Panel
+from rich.syntax import Syntax
 
 from absagent.sre.rca import RootCauseAnalysis
 
@@ -66,21 +70,42 @@ def build_pr_body(*, rca: RootCauseAnalysis, alert_summary: str, diff: str, traj
 
 
 def ask_cli_approval(
-    *, rca: RootCauseAnalysis, diff: str, input_fn: Callable[[str], str] = input, interactive: bool | None = None
+    *,
+    rca: RootCauseAnalysis,
+    diff: str,
+    input_fn: Callable[[str], str] | None = None,
+    interactive: bool | None = None,
+    console: Console | None = None,
 ) -> bool:
     """Show the proposal and ask the operator. Returns False when nobody can answer."""
     if interactive is None:
         interactive = sys.stdin.isatty()
-    print("\n" + "=" * 80)
-    print(rca.to_markdown(title="Proposed remediation"))
-    print("Diff to be proposed:\n")
-    print(diff)
-    print("=" * 80)
+    console = console or Console()
+    console.print()
+    console.print(
+        Panel(
+            Markdown(rca.to_markdown()),
+            title="[bold]Proposed remediation[/bold]",
+            subtitle=f"confidence: {rca.confidence}",
+            border_style="cyan",
+        )
+    )
+    console.print(
+        Panel(
+            Syntax(diff, "diff", theme="ansi_dark", word_wrap=True),
+            title="[bold]GitOps change[/bold]",
+            border_style="yellow",
+        )
+    )
     if not interactive:
-        print("No interactive terminal: not opening a PR. Re-run with --gitops.approval pr-only to open a draft PR.")
+        console.print(
+            "[yellow]No interactive terminal: not opening a PR.[/yellow] "
+            "Re-run with --gitops.approval pr-only to open a draft PR."
+        )
         return False
-    answer = input_fn("Open a DRAFT pull request with this change? [y/N] ").strip().lower()
-    return answer in ("y", "yes")
+    prompt = "[bold]Open a DRAFT pull request with this change?[/bold] [y/N] "
+    answer = input_fn(prompt) if input_fn is not None else console.input(prompt)
+    return answer.strip().lower() in ("y", "yes")
 
 
 def open_gitops_pr(
