@@ -10,13 +10,18 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/ruff-action@v3
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
         with:
-          args: check absagent tests
-      - uses: astral-sh/ruff-action@v3
-        with:
-          args: format --check absagent tests
+          python-version: "3.12"
+      - name: Install ruff
+        run: python -m pip install "ruff==0.17.6"
+      # tools/ holds scripts that run inside the sandbox image and stay compatible
+      # with older Python versions, so they are not linted here.
+      - name: Lint
+        run: ruff check absagent tests examples docs
+      - name: Format check
+        run: ruff format --check absagent tests examples docs
 
   test:
     runs-on: ubuntu-latest
@@ -24,12 +29,11 @@ jobs:
       matrix:
         python-version: ["3.11", "3.12"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
-      - uses: astral-sh/setup-uv@v6
       - name: Install
-        run: uv pip install --system -e '.[dev]'
+        run: python -m pip install -e '.[dev]'
       - name: Test (fast suite, no Docker or network fixtures)
         run: pytest -m "not slow" -n auto

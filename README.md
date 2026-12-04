@@ -224,13 +224,6 @@ ruff check absagent tests && ruff format --check absagent tests
 - Tests marked `network` need a GitHub fixture repo and are skipped unless `ABS_AGENT_TEST_REPO=<owner>/<repo>` is set.
 - To regenerate the README screenshots, run the demo and then `docs/scripts/render_terminal_svg.py`.
 
-## Roadmap
-
-- [ ] Slack / Microsoft Teams notifications with the RCA summary
-- [ ] Runbook retrieval (link `runbook_url` annotations into the prompt)
-- [ ] Tempo / Jaeger traces as an evidence source
-- [ ] Incident memory: reuse past RCAs for recurring alerts
-- [ ] Helm chart for running `serve-alerts` in-cluster
 
 ## License
 
